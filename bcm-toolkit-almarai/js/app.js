@@ -280,13 +280,12 @@
   var current = 'dash';
   function renderNav() {
     var groups = [], seen = {};
-    SC.sheets.forEach(function (d) { if (!seen[d.group]) { seen[d.group] = 1; groups.push(d.group); } });
-    // Sheets hidden in the workbook are listed last.
-    groups.sort(function (x, y) { return (/^Hidden/.test(x) ? 1 : 0) - (/^Hidden/.test(y) ? 1 : 0); });
+    var shown = SC.sheets.filter(function (d) { return !d.hidden; });
+    shown.forEach(function (d) { if (!seen[d.group]) { seen[d.group] = 1; groups.push(d.group); } });
     var html = '';
     groups.forEach(function (g) {
       html += '<div class="nav-group">' + esc(g) + '</div>';
-      SC.sheets.filter(function (d) { return d.group === g; }).forEach(function (d) {
+      shown.filter(function (d) { return d.group === g; }).forEach(function (d) {
         html += '<a href="#' + d.id + '" class="nav-item' + (d.id === current ? ' active' : '') + '" data-id="' + d.id + '">' +
           '<span class="nav-num">' + d.nav + '</span><span class="nav-title">' + esc(d.title) + '</span>' +
           '<span class="nav-count" data-count="' + d.id + '"></span></a>';
@@ -317,7 +316,7 @@
     });
   }
   function go(id) {
-    if (!SC.byId(id)) id = 'dash';
+    if (!SC.byId(id) || SC.byId(id).hidden) id = 'dash';
     current = id;
     if (location.hash.slice(1) !== id && history.replaceState) history.replaceState(null, '', '#' + id);
     document.querySelectorAll('.nav-item').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-id') === id); });

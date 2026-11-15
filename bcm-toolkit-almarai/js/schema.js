@@ -71,10 +71,12 @@
    *   pdca, isomap, docs - tables with fixed rows and some inputs
    *   view      - fully calculated (Dashboard, Risk Register, Analysis)
    *   reference - read-only reference page (Instructions)
+   * hidden: true - a sheet hidden in the workbook: its inputs are still imported and exported,
+   *   but it has no page on the website
    *   erm       - ERM risk assessment guidance (read-only, from 20. ERM RA Guidance)
    */
   var sheets = [
-    { id: 'guide', sheet: S.INS, nav: '01', title: 'Instructions', group: 'Hidden sheets in the workbook', kind: 'reference',
+    { id: 'guide', sheet: S.INS, nav: '01', title: 'Instructions', group: 'Hidden sheets in the workbook', hidden: true, kind: 'reference',
       iso: 'How the toolkit works - governance, colours & flow' },
     { id: 'dash', sheet: S.DASH, nav: '02', title: 'Dashboard', group: 'Governance', hiddenInWorkbook: true, kind: 'view',
       iso: 'ISO 22301: 9.1 Monitoring, measurement, analysis and evaluation' },
@@ -355,12 +357,12 @@
       ]
     },
     {
-      id: 'pdca', sheet: S.PDCA, nav: '17', title: 'BCMS Progress (PDCA)', group: 'Hidden sheets in the workbook',
+      id: 'pdca', sheet: S.PDCA, nav: '17', title: 'BCMS Progress (PDCA)', group: 'Hidden sheets in the workbook', hidden: true,
       iso: 'ISO 22301: 4.4 BCMS; 10.2 Continual improvement', kind: 'pdca', keepDefaults: true,
       rows: { first: 5, last: 19 }
     },
     {
-      id: 'docs', sheet: S.DOCS, nav: '18', title: 'ISO Docs & Records', group: 'Hidden sheets in the workbook',
+      id: 'docs', sheet: S.DOCS, nav: '18', title: 'ISO Docs & Records', group: 'Hidden sheets in the workbook', hidden: true,
       iso: 'Documents & records the toolkit does not generate - the certification gap register', kind: 'table', fixedRows: true, keepDefaults: true,
       first: 5, last: 24, usedBy: [],
       cols: [
@@ -386,7 +388,7 @@
       ]
     },
     {
-      id: 'iso', sheet: S.ISO, nav: '19', title: 'ISO 22301 Map', group: 'Hidden sheets in the workbook',
+      id: 'iso', sheet: S.ISO, nav: '19', title: 'ISO 22301 Map', group: 'Hidden sheets in the workbook', hidden: true,
       iso: 'ISO 22301:2019 full clause map - status pulls from PDCA and ISO Docs where wired', kind: 'isomap', keepDefaults: true,
       rows: { first: 5, last: 43 },
       inputCols: ['E', 'F', 'G', 'J', 'K', 'L', 'M', 'N', 'O'],
@@ -410,7 +412,7 @@
     },
     { id: 'erm', sheet: S.ERM, nav: '20', title: 'ERM RA Guidance', group: 'Reference', kind: 'erm',
       iso: 'ISO 22301: 8.2.3 Risk criteria - Almarai ERM framework: appetite, likelihood, impact, heat map and treatment' },
-    { id: 'ana', sheet: S.ANA, nav: '21', title: 'Analysis', group: 'Hidden sheets in the workbook', kind: 'view',
+    { id: 'ana', sheet: S.ANA, nav: '21', title: 'Analysis', group: 'Hidden sheets in the workbook', hidden: true, kind: 'view',
       iso: 'In-scope products & services with corporate vs BIA recovery targets' }
   ];
 

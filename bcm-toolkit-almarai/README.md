@@ -56,7 +56,8 @@ no server code - it is a static site.
 
 Row capacities are the workbook's own (e.g. 45 P&S, 40 BIA blocks, 57 risks), so every
 row exported has a place in the template. Sheets hidden in the workbook (01, 17, 18, 19, 21)
-are listed at the end of the menu.
+have no page on the website. Their values are still imported from and exported to the workbook,
+and the Dashboard and ISO counters keep using them.
 
 **Paste from Excel:** select a block of cells in any Excel workbook, copy, click the first
 target cell on a page and press Ctrl+V. Values fill across columns and down rows (rows are
