@@ -92,7 +92,7 @@
     function eqStr(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); }
 
     // ---- 03 BU Profile
-    set(S.BUP, 'D119', blank(g(S.BUP, 'B119')) ? '' : edate(g(S.BUP, 'B119'), 12));
+    set(S.BUP, 'D127', blank(g(S.BUP, 'B127')) ? '' : edate(g(S.BUP, 'B127'), 12));
 
     // ---- 04 Products & Services (B, M, N)
     var PS_ROWS = range(5, 49);
@@ -489,47 +489,7 @@
       set(S.CAPA, 'T' + r, (M === 'Closed' || M === 'Cancelled' || g(S.CAPA, 'L' + r) === '') ? '' : ((L !== null && L < T) ? 'Overdue' : 'On Track'));
     });
 
-    // ---- 18 ISO Docs & Records
-    var DOC_ROWS = range(5, 24);
-    DOC_ROWS.forEach(function (r) {
-      var A = g(S.DOCS, 'A' + r), F = g(S.DOCS, 'F' + r), M = serial(g(S.DOCS, 'M' + r));
-      var s;
-      if (A === '') s = '';
-      else if (F === '' || F === 'Not Started' || F === 'Missing') s = 'Not Evidenced';
-      else if (F === 'Not Applicable') s = 'N/A';
-      else if (M === null) s = 'Review Date Missing';
-      else if (M < T) s = 'Overdue';
-      else if (M <= T + 30) s = 'Due ≤30 Days';
-      else s = 'Current';
-      set(S.DOCS, 'S' + r, s);
-    });
-    function docRow(ext) {
-      for (var i = 0; i < DOC_ROWS.length; i++) if (g(S.DOCS, 'A' + DOC_ROWS[i]) === ext) return DOC_ROWS[i];
-      return null;
-    }
-    function docComplete(r) {
-      return g(S.DOCS, 'F' + r) === 'Evidence Filed' && g(S.DOCS, 'K' + r) !== '' && serial(g(S.DOCS, 'L' + r)) !== null &&
-        serial(g(S.DOCS, 'M' + r)) !== null && g(S.DOCS, 'N' + r) !== '' && g(S.DOCS, 'O' + r) !== '' && g(S.DOCS, 'P' + r) !== '' &&
-        serial(g(S.DOCS, 'Q' + r)) !== null && g(S.DOCS, 'R' + r) !== '' && g(S.DOCS, 'S' + r) !== 'Overdue';
-    }
-    function pdcaDocStatus(ext) {
-      var r = docRow(ext);
-      var s = r ? g(S.DOCS, 'F' + r) : '';
-      if (s === '' || s === 'Not Started') return 'Not Assessed';
-      if (s === 'Not Applicable') return 'Yes';
-      return docComplete(r) ? 'Yes' : 'Partial';
-    }
-    function isoDocStatus(ext) {
-      var r = docRow(ext);
-      if (!r) return '#N/A';
-      var s = g(S.DOCS, 'F' + r);
-      if (s === '' || s === 'Not Started') return 'Not Assessed';
-      if (s === 'Not Applicable') return 'N/A';
-      if (s === 'Missing') return 'Missing';
-      return docComplete(r) ? 'In Place' : 'Partial';
-    }
-
-    // ---- 17 PDCA
+    // ---- Record ids used by the dashboard and the dropdowns
     var biaIds = [];
     for (k = 1; k <= BIA.blocks; k++) { var bb = g(S.BIA, 'B' + BIA.top(k)); if (bb !== '') biaIds.push({ id: bb, t: BIA.top(k) }); }
     var raIds = RA_ROWS.filter(function (r) { return /^RA-/.test(g(S.RA, 'B' + r)); });
@@ -538,106 +498,6 @@
     var drIds = range(5, 204).filter(function (r) { return /^DR-/.test(g(S.DR, 'B' + r)); });
     var capaIds = CAPA_ROWS.filter(function (r) { return /^CAPA-/.test(g(S.CAPA, 'B' + r)); });
     var reqCount = count(REQ_ROWS, function (r) { return /^REQ-/.test(g(S.REQ, 'B' + r)); });
-    var pd = {};
-    (function () {
-      var scope = count(PS_ROWS, function (r) { return g(S.PS, 'I' + r) === 'Yes'; });
-      var fields = count(range(5, 14), function (r) { return g(S.BUP, 'B' + r) !== ''; });
-      pd[5] = (scope === 0 && fields === 0) ? 'Not Assessed' : ((scope > 0 && fields === 10) ? 'Yes' : 'Partial');
-      pd[6] = pdcaDocStatus('EXT-01');
-      var ps = count(PS_ROWS, function (r) { return /^PS-/.test(g(S.PS, 'B' + r)); });
-      var crit = count(PS_ROWS, function (r) { return g(S.PS, 'J' + r) === 'Yes'; });
-      pd[7] = ps === 0 ? 'Not Assessed' : (crit === 0 ? 'Partial' : 'Yes');
-      var n = biaIds.length;
-      var complete = count(biaIds, function (b) { return g(S.BIA, 'E' + b.t) !== '' && serial(g(S.BIA, 'AF' + b.t)) !== null && serial(g(S.BIA, 'AG' + b.t)) !== null; });
-      var overdue = count(biaIds, function (b) { var x = serial(g(S.BIA, 'AG' + b.t)); return x !== null && x < T; });
-      pd[8] = n === 0 ? 'Not Assessed' : ((complete === n && overdue === 0) ? 'Yes' : 'Partial');
-      var covered = count(biaIds, function (b) { return DEP_ROWS.some(function (r) { return eqStr(g(S.DEP, 'C' + r), b.id); }); });
-      pd[9] = n === 0 ? 'Not Assessed' : (covered === n ? 'Yes' : 'Partial');
-      var done = count(RA_ROWS, function (r) { return g(S.RA, 'B' + r) !== '' && raComplete(r); });
-      pd[10] = raIds.length === 0 ? 'Not Assessed' : (done === raIds.length ? 'Yes' : 'Partial');
-      var ssComplete = count(SS_ROWS, function (r) {
-        return g(S.SS, 'C' + r) !== '' && g(S.SS, 'B' + r) !== '' && g(S.SS, 'F' + r) !== '' && g(S.SS, 'H' + r) !== '' && g(S.SS, 'I' + r) !== '' &&
-          g(S.SS, 'P' + r) !== '' && serial(g(S.SS, 'Q' + r)) !== null && serial(g(S.SS, 'R' + r)) !== null && g(S.SS, 'T' + r) !== '';
-      });
-      pd[11] = ssIds.length === 0 ? 'Not Assessed' : (ssComplete === ssIds.length ? 'Yes' : 'Partial');
-      pd[12] = ssIds.length === 0 ? 'Not Assessed' : (reqCount === 0 ? 'Partial' : (reqCount >= ssIds.length ? 'Yes' : 'Partial'));
-      var rrComplete = count(RR_ROWS, function (r) { return ['B', 'C', 'D', 'E', 'F'].every(function (c) { return g(S.RR, c + r) !== ''; }); });
-      var rrAmp = rrIds.length;
-      pd[13] = rrAmp === 0 ? 'Not Assessed' : (rrComplete === rrAmp ? 'Yes' : 'Partial');
-      var drComplete = count(range(5, 204), function (r) {
-        return g(S.DR, 'B' + r) !== '' && g(S.DR, 'E' + r) !== '' && g(S.DR, 'F' + r) !== '' &&
-          ['G', 'H', 'I', 'J'].every(function (c) { return isNum(g(S.DR, c + r)); }) &&
-          g(S.DR, 'K' + r) !== '' && g(S.DR, 'L' + r) !== '' && serial(g(S.DR, 'M' + r)) !== null && g(S.DR, 'N' + r) !== '' &&
-          g(S.DR, 'O' + r) !== '' && serial(g(S.DR, 'P' + r)) !== null;
-      });
-      var drCurrent = count(range(5, 204), function (r) { return g(S.DR, 'Q' + r) === 'Tested & Current'; });
-      pd[14] = drIds.length === 0 ? 'Not Assessed' : ((drComplete === drIds.length && drCurrent === drIds.length) ? 'Yes' : 'Partial');
-      var exComplete = count(RR_ROWS, function (r) {
-        return g(S.RR, 'B' + r) !== '' && g(S.RR, 'F' + r) !== '' && serial(g(S.RR, 'L' + r)) !== null && serial(g(S.RR, 'M' + r)) !== null && g(S.RR, 'N' + r) !== '';
-      });
-      var exOverdue = count(RR_ROWS, function (r) { return g(S.RR, 'P' + r) === 'Overdue'; });
-      pd[15] = rrAmp === 0 ? 'Not Assessed' : ((exComplete === rrAmp && exOverdue === 0) ? 'Yes' : 'Partial');
-      pd[16] = pdcaDocStatus('EXT-15');
-      pd[17] = pdcaDocStatus('EXT-16');
-      pd[18] = pdcaDocStatus('EXT-17');
-      var cancelled = count(capaIds, function (r) { return g(S.CAPA, 'M' + r) === 'Cancelled'; });
-      var closedComplete = count(CAPA_ROWS, function (r) {
-        return g(S.CAPA, 'B' + r) !== '' && g(S.CAPA, 'M' + r) === 'Closed' && serial(g(S.CAPA, 'E' + r)) !== null && g(S.CAPA, 'F' + r) !== '' &&
-          g(S.CAPA, 'K' + r) !== '' && serial(g(S.CAPA, 'L' + r)) !== null && g(S.CAPA, 'N' + r) !== '' && g(S.CAPA, 'O' + r) !== '' &&
-          serial(g(S.CAPA, 'P' + r)) !== null && g(S.CAPA, 'Q' + r) !== '' && serial(g(S.CAPA, 'R' + r)) !== null;
-      });
-      var capaOver = count(CAPA_ROWS, function (r) { return g(S.CAPA, 'T' + r) === 'Overdue'; });
-      var ineff = count(CAPA_ROWS, function (r) { return g(S.CAPA, 'Q' + r) === 'Ineffective'; });
-      pd[19] = capaIds.length === 0 ? 'Not Assessed' : ((capaOver > 0 || ineff > 0) ? 'No' : (closedComplete + cancelled === capaIds.length ? 'Yes' : 'Partial'));
-    })();
-    range(5, 19).forEach(function (r) {
-      set(S.PDCA, 'D' + r, pd[r]);
-      var E = g(S.PDCA, 'E' + r);
-      set(S.PDCA, 'F' + r, E !== '' ? E : (pd[r] === '' ? 'Not Assessed' : pd[r]));
-    });
-
-    // ---- 19 ISO 22301 map
-    var wiring = (opts.tpl && opts.tpl.isoMap) || { D: {}, Iformula: [] };
-    function fromPdca(row) {
-      var s = g(S.PDCA, 'F' + row);
-      if (/^#/.test(s)) return s;
-      return { Yes: 'In Place', Partial: 'Partial', No: 'Missing', 'Not Assessed': 'Not Assessed' }[s] || 'Not Assessed';
-    }
-    var roles = 0;
-    range(18, 25).forEach(function (r) { ['B', 'C', 'D'].forEach(function (c) { if (g(S.BUP, c + r) !== '') roles++; }); });
-    Object.keys(wiring.D).forEach(function (rs) {
-      var w = wiring.D[rs], r = +rs, s;
-      if (w.type === 'pdca') s = fromPdca(w.row);
-      else if (w.type === 'ext') s = isoDocStatus(w.ext);
-      else if (w.type === 'pdcaext') {
-        var p = g(S.PDCA, 'F' + w.row), e = isoDocStatus(w.ext);
-        if (/^#/.test(p)) s = p;
-        else if (p === 'Not Assessed' && e === 'Not Assessed') s = 'Not Assessed';
-        else if (p === 'No' || e === 'Missing') s = 'Missing';
-        else if (p === 'Yes' && (e === 'In Place' || e === 'N/A')) s = 'In Place';
-        else s = 'Partial';
-      } else if (w.type === 'roles51') s = roles === 0 ? 'Not Assessed' : (roles < 24 ? 'Partial' : 'In Place');
-      else if (w.type === 'roles53') {
-        var owned = count(SS_ROWS, function (q) { return g(S.SS, 'C' + q) !== '' && g(S.SS, 'P' + q) !== ''; });
-        s = (roles === 0 && ssIds.length === 0) ? 'Not Assessed' : ((roles === 24 && owned === ssIds.length) ? 'In Place' : 'Partial');
-      } else if (w.type === 'docs75') {
-        // 7.5: every listed document in 18. ISO Docs & Records (not N/A) filed and in date.
-        var listed = 0, started = 0, filed = 0;
-        DOC_ROWS.forEach(function (q) {
-          if (g(S.DOCS, 'A' + q) === '') return;
-          var st = g(S.DOCS, 'F' + q);
-          if (st !== 'Not Applicable') listed++;
-          if (st !== '' && st !== 'Not Started' && st !== 'Not Applicable') started++;
-          if (st === 'Evidence Filed' && g(S.DOCS, 'S' + q) !== 'Overdue') filed++;
-        });
-        s = started === 0 ? 'Not Assessed' : (filed === listed ? 'In Place' : 'Partial');
-      }
-      set(S.ISO, 'D' + r, s);
-    });
-    (wiring.Iformula || []).forEach(function (r) {
-      var b = str(g(S.ISO, 'B' + r));
-      set(S.ISO, 'I' + r, 'Complete when ' + b.charAt(0).toLowerCase() + b.slice(1) + '; evidence is approved, current and retrievable.');
-    });
 
     // ---- 02 Dashboard
     var D = {};
@@ -659,11 +519,6 @@
     D.exercisesOverdue = count(RR_ROWS, function (r) { return g(S.RR, 'P' + r) === 'Overdue'; });
     D.drSystems = drIds.length;
     D.drCurrent = count(range(5, 204), function (r) { return g(S.DR, 'Q' + r) === 'Tested & Current'; });
-    D.extNotEvidenced = count(DOC_ROWS, function (r) {
-      var a = String(g(S.DOCS, 'A' + r)), f = g(S.DOCS, 'F' + r);
-      return a.slice(0, 4) === 'EXT-' && ((f !== 'Evidence Filed' && f !== 'Not Applicable') || g(S.DOCS, 'S' + r) === 'Overdue');
-    });
-    D.isoMissing = count(range(5, 43), function (r) { return g(S.ISO, 'D' + r) === 'Missing'; });
     D.ssDuplicates = count(SS_ROWS, function (r) { return g(S.SS, 'U' + r) === 'DUPLICATE'; });
     function capaOpen(r) { var m = g(S.CAPA, 'M' + r); return m !== 'Closed' && m !== 'Cancelled'; }
     D.capaOpen = count(capaIds, capaOpen);
@@ -673,31 +528,7 @@
       count(CAPA_ROWS, function (r) { return g(S.CAPA, 'M' + r) === 'Closed' && g(S.CAPA, 'Q' + r) === 'Pending'; });
     D.capaCritHigh = count(CAPA_ROWS, function (r) { var sv = g(S.CAPA, 'G' + r); return capaOpen(r) && (sv === 'Critical' || sv === 'High'); });
     calc.dashboard = D;
-    // The same counters at their cells in 02. Dashboard.
-    [['B5', D.psInScope], ['B6', D.biaCompleted], ['B7', D.criticalPs], ['B8', D.psRiskAssoc], ['B9', D.dependencies], ['B10', D.biaOverdue],
-      ['E5', D.risks], ['E6', D.critSig], ['E7', D.prio12], ['E8', D.ssDefined + ' / ' + D.ssOverdue], ['E9', D.reqRows],
-      ['H5', D.bcpRows], ['H6', D.exercisesDone + ' / ' + D.exercisesOverdue], ['H7', D.drSystems + ' / ' + D.drCurrent],
-      ['H8', D.extNotEvidenced], ['H9', D.isoMissing], ['H10', D.ssDuplicates],
-      ['B30', D.capaOpen], ['E30', D.capaOverdue], ['H30', D.capaPending], ['B31', D.capaCritHigh]
-    ].forEach(function (x) { set(S.DASH, x[0], x[1]); });
     calc.register = register;
-
-    // ---- 21 Analysis
-    var analysis = [];
-    PS_ROWS.filter(function (r) { return g(S.PS, 'I' + r) === 'Yes'; }).forEach(function (r) {
-      var id = g(S.PS, 'B' + r);
-      var bt = biaTopByPs(id);
-      analysis.push({
-        B: id, C: str(g(S.PS, 'C' + r)), D: str(g(S.PS, 'D' + r)), E: str(g(S.PS, 'E' + r)),
-        F: str(g(S.PS, 'K' + r)), G: str(g(S.PS, 'L' + r)),
-        // BIA MTPD, RTO and RPO (hours) of the P&S's BIA block.
-        I: bt ? g(S.BIA, 'AA' + bt) : '',
-        J: bt ? g(S.BIA, 'AD' + bt) : '',
-        K: bt ? g(S.BIA, 'AE' + bt) : ''
-      });
-    });
-    analysis.forEach(function (row, i) { ['B', 'C', 'D', 'E', 'F', 'G', 'I', 'J', 'K'].forEach(function (c) { set(S.ANA, c + (2 + i), row[c]); }); });
-    calc.analysis = analysis;
 
     // Lists used by dropdowns.
     calc.lists = {
@@ -708,7 +539,7 @@
       rrIds: rrIds.map(function (r) { return g(S.RR, 'B' + r); }),
       drIds: drIds.map(function (r) { return g(S.DR, 'B' + r); }),
       depIds: DEP_ROWS.map(function (r) { return g(S.DEP, 'B' + r); }).filter(Boolean),
-      docIds: DOC_ROWS.map(function (r) { return g(S.DOCS, 'A' + r); }).filter(Boolean),
+      docIds: range(5, 24).map(function (r) { return g(S.DOCS, 'A' + r); }).filter(Boolean),
       businessUnits: uniq(PS_ROWS.map(function (r) { return str(g(S.PS, 'C' + r)); }).filter(Boolean)).sort(),
       divisionSites: uniq(PS_ROWS.map(function (r) { return str(g(S.PS, 'D' + r)); }).filter(Boolean)).sort()
     };

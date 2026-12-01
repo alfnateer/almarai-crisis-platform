@@ -31,8 +31,7 @@ no server code - it is a static site.
 
 | Sheet | Page | What you fill |
 |---|---|---|
-| 01 Instructions | reference | read-only |
-| 02 Dashboard | live view | - (all counters calculated) |
+| 02 Dashboard | live view | - (Gap Analysis summary, counters, risk heat map) |
 | 03 Business Unit Profile | form | sections 1-11 (v0.2 order: identity, leadership, internal, external, climate, interested parties, scope, legal, assets, risk appetite, approval) |
 | 04 Products & Services | table (45 rows, 5-49) | BU, site, product, owner, scope, corporate BIA |
 | 05 Processes & Activities | table (207 rows) | activities per product code |
@@ -47,34 +46,43 @@ no server code - it is a static site.
 | 14 Recovery & Response | table (100 rows, 5-104) | actions, plans, exercises |
 | 15 BCM Risk Register | live view | - (consolidated automatically, columns A-T) |
 | 16 CAPA Register | table (100 rows) | findings through verified closure |
-| 17 BCMS Progress (PDCA) | table | manual override, owner & next action |
-| 18 ISO Docs & Records | table (20 docs) | status and evidence metadata |
-| 19 ISO 22301 Map | table | owner, evidence, verification fields |
 | 20 ERM RA Guidance | guidance page | read-only: risk appetite, likelihood / impact scales, heat map with live risk counts, impact criteria per category, controls, treatment |
-| 21 Analysis | live view | - |
 | 99 Engine | (internal lists) | used for dropdowns |
 
 Row capacities are the workbook's own (e.g. 45 P&S, 40 BIA blocks, 57 risks), so every
-row exported has a place in the template. Sheets hidden in the workbook (01, 17, 18, 19, 21)
-have no page on the website. Their values are still imported from and exported to the workbook,
-and the Dashboard and ISO counters keep using them.
+row exported has a place in the template. Sheets hidden in the workbook (01 Instructions,
+17 PDCA, 18 ISO Docs & Records, 19 ISO 22301 Map, 21 Analysis) have no page on the website;
+their values are still imported from and exported to the workbook, where Excel calculates them.
 
 **Paste from Excel:** select a block of cells in any Excel workbook, copy, click the first
 target cell on a page and press Ctrl+V. Values fill across columns and down rows (rows are
 added as needed), dropdown values are matched case-insensitively, dates such as
 `15/01/2026`, `15-Jan-26` or `2026-01-15` are recognised, and automatic/label columns are skipped.
 
-**Checks & Gaps:** the same rules as the template's red highlights run live on the site -
-required entries left empty in a row that is in use, dropdown values not in their list,
-RTO not shorter than MTPD, and S&S requirement flags set to Yes without a matching row in
-12. Requirements Register (amber when rows exist but are not all Ready). The Checks & Gaps
-page lists them with links to each cell.
+**Gap Analysis:** an automatic gap analysis runs on every change (`js/checks.js`). Its rule
+catalogue covers seven areas: Context & Scope, Business Impact Analysis, Dependencies & Risk,
+Strategies & Requirements, IT Disaster Recovery, Response & Exercising, and Corrective Action.
+The rules check:
 
-**CAPA pre-population:** findings in the registers (requirement flags not captured,
-overdue strategies, critical/significant risks without a strategy, failed or overdue
-exercises, IT DR gaps, overdue BIA reviews, single points of failure, ISO documents past
-review) are offered as CAPA rows on the CAPA page - pre-filled with source, reference,
-finding, severity, owner, target date and status Open - and go into the exported workbook.
+* **Completeness:** required entries in rows that are in use, the same rules as the
+  template's red highlights.
+* **Consistency:** RTO vs MTPD and vs the corporate MTPD, dates in order, dropdown values not
+  in their list, CAPAs closed without verification or effectiveness.
+* **Coverage along the chain:** in-scope P&S, then BIA, dependencies, risk assessment,
+  strategy, requirements, IT DR and the response & recovery plan. For example: dependencies
+  with no risk assessment, critical risks or products without a strategy, requirement flags
+  not captured, ICT dependencies with no IT DR record, strategies with no plan.
+* **Timeliness:** overdue strategies, exercises, DR tests, BIA and profile reviews, CAPAs.
+
+Each gap has a severity (Critical / High / Medium / Low), an ISO 22301 clause, a how-to-fix
+note and a link to the cell. Gaps that need a corrective action can be raised as a CAPA in
+one click, singly or all Critical & High at once. Pre-filled rows avoid duplicates and use
+valid source references.
+
+Area readiness is the share of its checks passed, weighted by severity. The overall
+readiness is the average of the areas. The page filters by severity, area and text, and
+downloads the gap report as CSV (UTF-8, opens in Excel). The Dashboard shows the readiness
+per area and the most urgent gaps. The same gaps are highlighted on each page (red / amber).
 
 ## Export / import
 
@@ -91,7 +99,7 @@ finding, severity, owner, target date and status Open - and go into the exported
 
 * `js/schema.js` - every page, column and input cell (single source of truth for export/import)
 * `js/engine.js` - JavaScript ports of the workbook formulas (live calculation on the site)
-* `js/checks.js` - missing-entry checks and CAPA suggestions
+* `js/checks.js` - the Gap Analysis rule catalogue, readiness scores and CAPA suggestions
 * `js/xlsx-io.js` - Excel export/import (uses `vendor/jszip.min.js`, MIT)
 * `js/app.js`, `css/toolkit.css`, `index.html` - the user interface
 * `js/template.js`, `js/template-data.js` - generated from the workbook

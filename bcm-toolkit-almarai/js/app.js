@@ -86,14 +86,17 @@
     scheduleCalc();
   }
 
-  var calc, issues = [], issueAt = {};
-  // Recalculate everything and re-run the data-quality checks.
+  var calc, gapRun = { gaps: [], areas: [], score: null }, issues = [], issueAt = {};
+  var AREA_OF = { ps: 'ctx', proc: 'ctx', bup: 'ctx', app: 'ctx', bia: 'bia', dep: 'risk', map: 'risk', ra: 'risk', ss: 'str', req: 'str', dr: 'dr', rr: 'ex', capa: 'capa' };
+  // Recalculate everything and re-run the automatic gap analysis.
   function recompute() {
     calc = EN.compute(book, { tpl: T });
-    issues = CK.missing(val).concat(offListIssues());
+    gapRun = CK.gaps(val, todayIso());
+    issues = gapRun.gaps.concat(offListIssues());
     issueAt = {};
-    issues.forEach(function (x) { var k = x.sheet + '|' + x.addr; if (!issueAt[k] || x.level === 'red') issueAt[k] = x; });
+    issues.forEach(function (x) { var k = x.sheet + '|' + x.addr; if (!issueAt[k] || (x.level === 'red' && issueAt[k].level !== 'red')) issueAt[k] = x; });
   }
+  function suggestedCapas() { return CK.newFindings(gapRun.gaps, val); }
   // Dropdown cells holding a value that is not in their list (e.g. typed or imported text).
   function offListIssues() {
     var out = [];
@@ -108,8 +111,9 @@
           var opts = optionsFor(c.options, def.sheet, r).map(String);
           if (opts.length && opts.indexOf(String(v)) < 0) {
             var idc = def.cols[0] && def.cols[0].auto ? def.cols[0].c : null;
-            out.push({ id: def.id, sheet: def.sheet, addr: c.c + r, row: r, level: 'red', ref: (idc && val(def.sheet, idc + r)) || 'row ' + r,
-              what: c.label + ': "' + v + '" is not in the dropdown list' });
+            out.push({ rule: 'offlist', area: AREA_OF[def.id] || 'ctx', severity: 'Medium', page: def.id, sheet: def.sheet, addr: c.c + r, level: 'red',
+              ref: (idc && val(def.sheet, idc + r)) || 'row ' + r, clause: '7.5',
+              title: c.label + ': "' + v + '" is not in the dropdown list', fix: 'Pick a value from the list (or add it to the list first).' });
           }
         });
       }
@@ -310,8 +314,8 @@
       if (d.kind === 'table' && !d.fixedRows) n = usedRows(d).length || '';
       else if (d.id === 'bia') n = calc.lists.biaIds.length || '';
       else if (d.id === 'reg') n = calc.register.length || '';
-      else if (d.id === 'checks') n = issues.filter(function (x) { return x.level === 'red'; }).length || '';
-      if (d.id === 'capa') { var sug = CK.newFindings(val, todayIso()).length; if (sug) n = (n ? n + ' \u00b7 ' : '') + sug + ' new'; }
+      else if (d.id === 'checks') n = issues.filter(function (x) { return x.severity === 'Critical' || x.severity === 'High'; }).length || '';
+      if (d.id === 'capa') { var sug = suggestedCapas().length; if (sug) n = (n ? n + ' \u00b7 ' : '') + sug + ' new'; }
       el.textContent = n;
     });
   }
@@ -328,7 +332,8 @@
 
   // ------------------------------------------------------------------ pages
   function pageHeader(def, extra) {
-    return '<header class="page-head"><div class="eyebrow">Sheet ' + esc(def.nav) + ' \u00b7 ' + esc(def.sheet) + '</div>' +
+    var eyebrow = T.sheets.indexOf(def.sheet) >= 0 ? 'Sheet ' + esc(def.nav) + ' \u00b7 ' + esc(def.sheet) : 'Website page - not exported';
+    return '<header class="page-head"><div class="eyebrow">' + eyebrow + '</div>' +
       '<h1>' + esc(def.title) + '</h1>' + (def.iso ? '<p class="iso">' + esc(def.iso) + '</p>' : '') +
       (def.note ? '<p class="note">' + esc(def.note) + '</p>' : '') + (extra || '') + '</header>';
   }
@@ -340,12 +345,9 @@
       case 'table': html = renderTable(def); break;
       case 'grid': html = renderGrid(def); break;
       case 'bia': html = renderBia(def); break;
-      case 'pdca': html = renderPdca(def); break;
-      case 'isomap': html = renderIsoMap(def); break;
-      case 'reference': html = pageHeader(def) + '<div class="card ref-wrap">' + (T.reference[def.sheet] || '') + '</div>'; break;
       case 'erm': html = renderErm(def); break;
-      case 'checks': html = renderChecks(def); break;
-      case 'view': html = def.id === 'dash' ? renderDashboard(def) : (def.id === 'reg' ? renderRegister(def) : renderAnalysis(def)); break;
+      case 'checks': html = renderGaps(def); break;
+      case 'view': html = def.id === 'dash' ? renderDashboard(def) : renderRegister(def); break;
     }
     var main = document.getElementById('page');
     main.innerHTML = html;
@@ -463,16 +465,16 @@
   }
   // ---- CAPA suggestions (pre-population from toolkit findings)
   function capaPanel() {
-    var list = CK.newFindings(val, todayIso());
-    if (!list.length) return '<div class="card ok-note">No new findings to raise. Suggested CAPAs appear here when the registers show gaps ' +
-      '(requirement flags not captured, overdue strategies, unmitigated critical risks, failed or overdue exercises, DR gaps, overdue BIA reviews, single points of failure).</div>';
-    var html = '<section class="card suggest"><div class="suggest-head"><div><h2>Suggested CAPAs from toolkit findings (' + list.length + ')</h2>' +
+    var list = suggestedCapas();
+    if (!list.length) return '<div class="card ok-note">No new findings to raise. Suggested CAPAs appear here when the <a href="#checks">Gap Analysis</a> finds gaps that need a corrective action ' +
+      '(requirement flags not captured, overdue strategies, unmitigated critical risks, BIA targets out of line, failed or overdue exercises, IT DR gaps, single points of failure).</div>';
+    var html = '<section class="card suggest"><div class="suggest-head"><div><h2>Suggested CAPAs from the Gap Analysis (' + list.length + ')</h2>' +
       '<p class="muted">Pre-filled with source, finding, severity, owner where known, target date and status Open. Add them, then complete root cause and corrective action.</p></div>' +
       '<div class="suggest-actions"><button class="btn" data-capa-add="selected">Add selected</button><button class="btn primary" data-capa-add="all">Add all ' + list.length + '</button></div></div>' +
       '<div class="table-wrap" style="max-height:300px"><table class="sheet-table"><thead><tr><th style="width:34px"><input type="checkbox" data-capa-all checked></th><th>Source Type</th><th>Source Ref</th><th>Finding</th><th>Severity</th><th>Owner</th><th>Target Date</th></tr></thead><tbody>';
     list.forEach(function (f, i) {
       html += '<tr><td><input type="checkbox" data-capa-pick="' + i + '" checked></td><td>' + esc(f.type) + '</td><td>' + esc(f.ref) + '</td><td>' + esc(f.finding) +
-        '</td><td>' + badge(f.severity === 'Critical' || f.severity === 'High' ? f.severity : f.severity) + '</td><td>' + esc(f.owner || '') + '</td><td>' + esc(f.target) + '</td></tr>';
+        '</td><td>' + sevBadge(f.severity) + '</td><td>' + esc(f.owner || '') + '</td><td>' + esc(f.target) + '</td></tr>';
     });
     return html + '</tbody></table></div></section>';
   }
@@ -486,7 +488,7 @@
       }
       if (row === null) { full++; return; }
       var put = { C: f.type, D: f.ref, E: todayIso(), F: f.finding, G: f.severity, K: f.owner || '', L: f.target, M: 'Open',
-        U: f.riskId || '', V: f.ssId || '', W: f.rrId || '', X: 'Suggested by toolkit check' };
+        U: f.riskId || '', V: f.ssId || '', W: f.rrId || '', X: 'Raised from the Gap Analysis' };
       Object.keys(put).forEach(function (c) { if (put[c] !== '') setValue(C, c + row, put[c]); });
       added++;
     });
@@ -498,44 +500,103 @@
     toast('Added ' + added + ' CAPA' + (added === 1 ? '' : 's') + (full ? ' - ' + full + ' not added: CAPA register is full (100 rows)' : ''), full ? 'err' : 'ok');
   }
 
-  // ---- Checks & gaps page
-  function renderChecks(def) {
-    var red = issues.filter(function (x) { return x.level === 'red'; }), amber = issues.filter(function (x) { return x.level === 'amber'; });
-    var sug = CK.newFindings(val, todayIso());
-    var html = pageHeader(def, '<p class="note">Red: a critical entry is missing in a row that is in use, or a requirement flag is Yes without a matching row in 12. Requirements Register. ' +
-      'Amber: requirements captured but not all Ready. The same rules highlight the cells in red / amber on each page and in the exported Excel file.</p>');
-    html += '<div class="tiles wide">' + tile('Missing critical entries', red.length, '', red.length > 0) + tile('Needs attention', amber.length) +
-      tile('Suggested CAPAs not yet raised', sug.length, '', sug.length > 0) + '</div>';
-    if (sug.length) html += '<p><a class="btn primary" href="#capa">Review and add suggested CAPAs \u2192</a></p>';
-    var bySheet = {};
-    issues.forEach(function (x) { (bySheet[x.sheet] = bySheet[x.sheet] || []).push(x); });
-    if (!issues.length) return html + '<div class="card ok-note">No gaps found. Every row in use has its critical entries.</div>';
-    Object.keys(bySheet).sort().forEach(function (sheet) {
-      var l = bySheet[sheet];
-      html += '<section class="card flush"><h2 class="card-pad">' + esc(sheet) + ' <span class="muted">(' + l.length + ')</span></h2><div class="table-wrap" style="max-height:360px"><table class="sheet-table"><thead><tr>' +
-        '<th style="width:90px">Level</th><th style="width:110px">Record</th><th style="width:70px">Cell</th><th>What is missing</th><th style="width:80px"></th></tr></thead><tbody>';
-      l.forEach(function (x) {
-        html += '<tr><td>' + (x.level === 'red' ? '<span class="badge red">Missing</span>' : '<span class="badge amber">Attention</span>') + '</td><td>' + esc(x.ref) + '</td><td>' + esc(x.addr) +
-          '</td><td>' + esc(x.what) + '</td><td><a href="#" data-goto="' + esc(x.id + '|' + x.sheet + '|' + x.addr) + '">Go to</a></td></tr>';
-      });
-      html += '</tbody></table></div></section>';
+  // ---- Gap Analysis page
+  var SEV_TONE = { Critical: 'red', High: 'orange', Medium: 'amber', Low: 'grey' };
+  function sevBadge(s) { return '<span class="badge sev-' + (SEV_TONE[s] || 'grey') + '">' + esc(s) + '</span>'; }
+  function readyTone(p) { return p === null ? 'none' : (p >= 90 ? 'green' : (p >= 75 ? 'amber' : 'red')); }
+  function gapFilter() { return state.ui.gaps = state.ui.gaps || { sev: '', area: '', q: '' }; }
+  function filteredGaps() {
+    var f = gapFilter(), q = String(f.q || '').toLowerCase();
+    return issues.filter(function (g) {
+      return (!f.sev || g.severity === f.sev) && (!f.area || g.area === f.area) &&
+        (!q || (g.ref + ' ' + g.title + ' ' + g.fix + ' ' + g.sheet).toLowerCase().indexOf(q) >= 0);
     });
-    return html;
+  }
+  function raisedKeys() {
+    var have = {};
+    for (var r = 6; r <= 105; r++) have[val(S.CAPA, 'D' + r) + '|' + val(S.CAPA, 'F' + r)] = val(S.CAPA, 'B' + r);
+    return have;
+  }
+  function areaCard(a) {
+    var f = gapFilter(), crit = (a.count.Critical || 0) + (a.count.High || 0);
+    return '<button type="button" class="area-card' + (f.area === a.id ? ' on' : '') + '" data-gap-area="' + a.id + '">' +
+      '<span class="area-title">' + esc(a.title) + '<small>ISO 22301 ' + esc(a.clause) + '</small></span>' +
+      '<span class="area-score ' + readyTone(a.score) + '">' + (a.score === null ? '-' : a.score + '%') + '</span>' +
+      '<span class="meter"><i class="' + readyTone(a.score) + '" style="width:' + (a.score || 0) + '%"></i></span>' +
+      '<span class="area-sub">' + (a.tested ? a.failed + ' gap' + (a.failed === 1 ? '' : 's') + ' in ' + a.tested + ' checks' + (crit ? ' · <b>' + crit + ' critical / high</b>' : '') : 'Nothing to check yet') + '</span></button>';
+  }
+  function renderGaps(def) {
+    var f = gapFilter(), list = filteredGaps(), have = raisedKeys(), sug = suggestedCapas();
+    var bySev = {}; issues.forEach(function (g) { bySev[g.severity] = (bySev[g.severity] || 0) + 1; });
+    var html = pageHeader(def, '<p class="note">Every page is checked automatically as you type: required entries, consistency (RTO vs MTPD, dates), coverage from BIA to dependencies, risks, ' +
+      'strategies, requirements, IT DR and exercises, timeliness, and CAPA closure. Area readiness = share of its checks passed, weighted by severity (Critical 4, High 3, Medium 2, Low 1); overall readiness = average of the areas. ' +
+      'The same gaps are highlighted on each page (red / amber) and in the exported Excel file.</p>');
+    html += '<div class="gap-top"><div class="gap-score ' + readyTone(gapRun.score) + '"><span>Overall readiness</span><b>' + (gapRun.score === null ? '-' : gapRun.score + '%') + '</b>' +
+      '<small>' + issues.length + ' gap' + (issues.length === 1 ? '' : 's') + '</small></div><div class="sev-tiles">';
+    CK.SEVERITIES.forEach(function (sv) {
+      html += '<button type="button" class="sev-tile sev-' + SEV_TONE[sv] + (f.sev === sv ? ' on' : '') + '" data-gap-sev="' + sv + '"><span>' + sv + '</span><b>' + (bySev[sv] || 0) + '</b></button>';
+    });
+    html += '</div></div>';
+    html += '<div class="area-grid">' + gapRun.areas.map(areaCard).join('') + '</div>';
+    html += '<div class="gap-tools"><input type="search" class="in gap-search" placeholder="Search record, gap or sheet" value="' + esc(f.q || '') + '" data-gap-q>' +
+      (f.sev || f.area || f.q ? '<button type="button" class="btn" data-gap-clear>Clear filters</button>' : '') +
+      '<span class="spacer"></span>' +
+      (sug.length ? '<button type="button" class="btn" data-capa-add="urgent">Raise CAPA for Critical &amp; High</button>' : '') +
+      '<button type="button" class="btn" data-action="gapcsv">Download gap report (.csv)</button></div>';
+    if (!issues.length) return html + '<div class="card ok-note">No gaps found. Every check passed.</div>';
+    if (!list.length) return html + '<div class="card ok-note">No gaps match the filters.</div>';
+    html += '<section class="card flush"><div class="table-wrap tall"><table class="sheet-table gap-table"><thead><tr><th style="width:86px">Severity</th><th style="width:150px">Area</th>' +
+      '<th style="width:170px">Record</th><th>Gap</th><th>How to fix</th><th style="width:60px">ISO</th><th style="width:150px"></th></tr></thead><tbody>';
+    var areaTitle = {}; CK.AREAS.forEach(function (a) { areaTitle[a.id] = a.title; });
+    list.forEach(function (g) {
+      var i = issues.indexOf(g), raised = g.capa ? have[g.capa.key] : '';
+      html += '<tr><td>' + sevBadge(g.severity) + '</td><td>' + esc(areaTitle[g.area] || '') + '</td><td>' + esc(g.ref) + '</td><td>' + esc(g.title) +
+        '<div class="muted small">' + esc(g.sheet) + ' · ' + esc(g.addr) + '</div></td><td>' + esc(g.fix || '') + '</td><td>' + esc(g.clause || '') + '</td><td class="gap-act">' +
+        '<a href="#" data-goto="' + esc(g.sheet + '|' + g.addr) + '">Go to</a>' +
+        (g.capa ? (raised ? ' <span class="badge green" title="Already in 16. CAPA Register">' + esc(raised || 'Raised') + '</span>' : ' <button type="button" class="btn small" data-gap-capa="' + i + '">Raise CAPA</button>') : '') +
+        '</td></tr>';
+    });
+    return html + '</tbody></table></div></section>';
+  }
+  function gapCsv() {
+    var areaTitle = {}; CK.AREAS.forEach(function (a) { areaTitle[a.id] = a.title; });
+    var have = raisedKeys();
+    var rows = [['Severity', 'Area', 'ISO 22301', 'Record', 'Gap', 'How to fix', 'Sheet', 'Cell', 'CAPA']];
+    issues.forEach(function (g) {
+      rows.push([g.severity, areaTitle[g.area] || '', g.clause || '', g.ref, g.title, g.fix || '', g.sheet, g.addr, g.capa ? (have[g.capa.key] || 'To raise') : '']);
+    });
+    rows.push([]);
+    rows.push(['Readiness', 'Area', 'Checks', 'Gaps']);
+    gapRun.areas.forEach(function (a) { rows.push([a.score === null ? '' : a.score + '%', a.title, a.tested, a.failed]); });
+    rows.push([gapRun.score === null ? '' : gapRun.score + '%', 'Overall']);
+    var csv = rows.map(function (r) { return r.map(function (x) { x = String(x === undefined ? '' : x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(','); }).join('\r\n');
+    return new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
   }
   function gotoCell(spec) {
-    var p = spec.split('|');
-    go(p[0]);
-    var el = document.querySelector('[data-k="' + cssEsc(p[1] + '|' + p[2]) + '"]');
+    var p = spec.split('|'), sheet = p[0], addr = p[1];
+    var def = SC.sheets.filter(function (d) { return d.sheet === sheet && !d.hidden && d.kind !== 'view'; })[0];
+    if (!def) return;
+    if (def.kind === 'table') {
+      // Show enough rows for the target.
+      var r = +addr.replace(/\D/g, ''), need = r - def.first + 1;
+      if (need > visibleRows(def).length) { state.ui.rows[def.id] = Math.min(need, def.last - def.first + 1); save(); }
+    }
+    go(def.id);
+    var el = document.querySelector('[data-k="' + cssEsc(sheet + '|' + addr) + '"]') || document.querySelector('[data-calc="' + cssEsc(sheet + '|' + addr) + '"]');
+    if (!el && def.kind === 'bia') {
+      var row = +addr.replace(/\D/g, ''), k = Math.floor((row - SC.BIA.firstRow) / SC.BIA.blockRows) + 1;
+      el = document.getElementById('bia-' + k);
+    }
     if (!el) return;
     el.scrollIntoView({ block: 'center', inline: 'center' });
-    el.focus({ preventScroll: true });
+    if (el.focus) el.focus({ preventScroll: true });
     el.classList.add('flash');
     setTimeout(function () { el.classList.remove('flash'); }, 1600);
   }
 
   function legend() {
     return '<div class="legend"><span><i class="sw white"></i>You fill these</span><span><i class="sw yellow"></i>Dropdown</span>' +
-      '<span><i class="sw blue"></i>Automatic - calculated like the Excel formulas</span><span><i class="sw red"></i>Critical entry missing - see Checks &amp; Gaps</span>' +
+      '<span><i class="sw blue"></i>Automatic - calculated like the Excel formulas</span><span><i class="sw red"></i>Gap - see Gap Analysis (amber: needs attention)</span>' +
       '<span>Tip: copy a block of cells in Excel and paste it here with Ctrl+V - it fills across columns and rows</span></div>';
   }
 
@@ -614,42 +675,6 @@
     return out.join(', ');
   }
 
-  // ---- PDCA
-  function renderPdca(def) {
-    var html = pageHeader(def, '<p class="note">Auto Status is derived from the registers. Use Manual Override only with evidence; Final = override if set, otherwise auto.</p>');
-    html += '<div class="card flush"><div class="table-wrap"><table class="sheet-table"><thead><tr><th>Phase</th><th>Step</th><th>BCMS Element</th><th class="auto-h">Auto Status</th><th>Manual Override</th><th class="auto-h">Final</th><th>What it means / evidence</th><th>Owner &amp; Next Action</th></tr></thead><tbody>';
-    var phase = '';
-    for (var r = def.rows.first; r <= def.rows.last; r++) {
-      var a = book.get(def.sheet, 'A' + r);
-      if (a) phase = a;
-      html += '<tr><td class="label-cell phase-' + esc(String(phase).toLowerCase()) + '">' + esc(a) + '</td><td class="num">' + esc(book.get(def.sheet, 'B' + r)) + '</td>' +
-        '<td class="label-cell">' + esc(book.get(def.sheet, 'C' + r)) + '</td>' + calcCell(def.sheet, 'D' + r, true) +
-        '<td>' + inputHtml(def.sheet, 'E' + r, { type: 'select', options: SC.PDCA_OVERRIDE }, r) + '</td>' + calcCell(def.sheet, 'F' + r, true) +
-        '<td class="fixed">' + esc(book.get(def.sheet, 'G' + r)) + '</td><td>' + inputHtml(def.sheet, 'H' + r, { type: 'textarea' }, r) + '</td></tr>';
-    }
-    return html + '</tbody></table></div></div>';
-  }
-
-  // ---- ISO 22301 map
-  function renderIsoMap(def) {
-    var sections = SC.isoSectionRows(T);
-    var formulas = {};
-    (T.formulas[def.sheet] || []).forEach(function (a) { formulas[a] = 1; });
-    var html = pageHeader(def, legend()) + '<div class="card flush"><div class="table-wrap tall"><table class="sheet-table"><thead>' + headerRows(def.cols, false, def.sheet, def.rows.first) + '</thead><tbody>';
-    for (var r = def.rows.first; r <= def.rows.last; r++) {
-      if (sections[r]) { html += '<tr class="section-row"><td colspan="' + (def.cols.length + 1) + '">' + esc(sections[r]) + '</td></tr>'; continue; }
-      html += '<tr>';
-      def.cols.forEach(function (c) {
-        var addr = c.c + r;
-        if (c.c === 'D' || (c.c === 'I' && formulas[addr])) html += calcCell(def.sheet, addr, c.c === 'D');
-        else if (SPEC[def.sheet + '!' + addr]) html += '<td>' + inputHtml(def.sheet, addr, c, r) + '</td>';
-        else html += '<td class="fixed">' + esc(fmt(book.get(def.sheet, addr))) + '</td>';
-      });
-      html += '<td></td></tr>';
-    }
-    return html + '</tbody></table></div></div>';
-  }
-
   // ---- Dashboard
   function tile(label, value, sub, warn) {
     return '<div class="tile' + (warn ? ' warn' : '') + '"><div class="tile-label">' + esc(label) + '</div><div class="tile-value" data-dash>' + esc(value) + '</div>' + (sub ? '<div class="tile-sub">' + esc(sub) + '</div>' : '') + '</div>';
@@ -659,10 +684,7 @@
     var bu = book.get(S.BUP, 'B6') || book.get(S.BUP, 'B5');
     var html = '<header class="page-head"><div class="eyebrow">Sheet 02 \u00b7 02. Dashboard</div><h1>BCM Programme Dashboard' + (bu ? ' - ' + esc(bu) : '') + '</h1>' +
       '<p class="iso">Live counters - review weekly - red items need action, not explanation | ISO 22301: 9.1</p></header>';
-    html += '<section class="card intro"><div><h2>Fill the toolkit online, export the workbook</h2><p>Work through the sheets in the left menu (same order as the Excel toolkit). ' +
-      'Everything you type is kept in this browser and recalculated live. <b>Export to Excel</b> writes your data into the original <i>' + esc(T.source) +
-      '</i> so every formula, dropdown and format stays intact. <b>Import Excel</b> loads an existing toolkit: Almarai BCM Toolkit Template v0.3, or v0.2 blank or filled (for example a business-unit copy such as Bakery).</p></div>' +
-      '<div class="intro-actions"><button class="btn primary" data-action="export">Export to Excel</button><button class="btn" data-action="import">Import Excel</button></div></section>';
+    html += gapSummary();
     html += '<div class="dash-grid">';
     html += '<section class="card"><h2>Coverage</h2><div class="tiles">' +
       tile('P&S in scope', D.psInScope) + tile('BIAs completed', D.biaCompleted) + tile('Critical P&S (final)', D.criticalPs) +
@@ -673,20 +695,28 @@
       tile('Solutions defined / overdue', D.ssDefined + ' / ' + D.ssOverdue, '', D.ssOverdue > 0) + tile('Requirement rows (5b)', D.reqRows) + '</div></section>';
     html += '<section class="card"><h2>Governance &amp; Compliance</h2><div class="tiles">' +
       tile('BCP rows (RR plan)', D.bcpRows) + tile('Exercises done / overdue', D.exercisesDone + ' / ' + D.exercisesOverdue, '', D.exercisesOverdue > 0) +
-      tile('DR systems / tested-current', D.drSystems + ' / ' + D.drCurrent) + tile('External evidence not evidenced', D.extNotEvidenced, '', D.extNotEvidenced > 0) +
-      tile('ISO clauses missing', D.isoMissing, '', D.isoMissing > 0) + tile('Duplicate S&S mappings', D.ssDuplicates, '', D.ssDuplicates > 0) + '</div></section>';
+      tile('DR systems / tested-current', D.drSystems + ' / ' + D.drCurrent) + tile('Duplicate S&S mappings', D.ssDuplicates, '', D.ssDuplicates > 0) + '</div></section>';
     html += '<section class="card"><h2>Corrective Action &amp; Improvement</h2><div class="tiles">' +
       tile('Open CAPAs', D.capaOpen) + tile('Overdue CAPAs', D.capaOverdue, '', D.capaOverdue > 0) +
       tile('Effectiveness pending', D.capaPending) + tile('Critical / High open', D.capaCritHigh, '', D.capaCritHigh > 0) + '</div></section>';
-    var redN = issues.filter(function (x) { return x.level === 'red'; }).length, amberN = issues.length - redN, sugN = CK.newFindings(val, todayIso()).length;
-    html += '<section class="card"><h2>Data quality <a class="muted small-link" href="#checks">open Checks &amp; Gaps \u2192</a></h2><div class="tiles">' +
-      tile('Missing critical entries', redN, '', redN > 0) + tile('Needs attention', amberN) + tile('Suggested CAPAs not yet raised', sugN, '', sugN > 0) + '</div></section>';
-    html += '</div><div class="dash-grid two">';
-    html += '<section class="card"><h2>PDCA snapshot</h2><table class="mini"><tbody>';
-    for (var r = 5; r <= 19; r++) html += '<tr><td>' + esc(book.get(S.PDCA, 'C' + r)) + '</td><td>' + badge(val(S.PDCA, 'F' + r)) + '</td></tr>';
-    html += '</tbody></table></section>';
-    html += '<section class="card"><h2>Risk heat map <span class="muted">(residual, from 10. Risk Assessment)</span></h2>' + heatMap() + '</section></div>';
+    html += '<section class="card span2"><h2>Risk heat map <span class="muted">(residual, from 10. Risk Assessment)</span></h2>' + heatMap() + '</section></div>';
     return html;
+  }
+  // Dashboard summary of the Gap Analysis: readiness per area and the most urgent gaps.
+  function gapSummary() {
+    var urgent = issues.filter(function (g) { return g.severity === 'Critical' || g.severity === 'High'; }), sug = suggestedCapas().length;
+    var html = '<section class="card gap-summary"><div class="gap-summary-head"><h2>Gap Analysis <a class="muted small-link" href="#checks">open \u2192</a></h2>' +
+      '<div class="gap-score small ' + readyTone(gapRun.score) + '"><span>Readiness</span><b>' + (gapRun.score === null ? '-' : gapRun.score + '%') + '</b></div></div><div class="gap-summary-body"><div class="area-list">';
+    gapRun.areas.forEach(function (a) {
+      html += '<a class="area-row" href="#checks" data-dash-area="' + a.id + '"><span>' + esc(a.title) + '</span><span class="meter"><i class="' + readyTone(a.score) + '" style="width:' + (a.score || 0) + '%"></i></span>' +
+        '<b class="' + readyTone(a.score) + '-text">' + (a.score === null ? '-' : a.score + '%') + '</b></a>';
+    });
+    html += '</div><div class="urgent"><h3>' + urgent.length + ' critical / high gap' + (urgent.length === 1 ? '' : 's') + (sug ? ' \u00b7 <a href="#capa">' + sug + ' CAPA' + (sug === 1 ? '' : 's') + ' to raise</a>' : '') + '</h3>';
+    if (!urgent.length) html += '<p class="muted">None - keep the registers current.</p>';
+    else html += '<ul>' + urgent.slice(0, 6).map(function (g) {
+      return '<li>' + sevBadge(g.severity) + ' <a href="#" data-goto="' + esc(g.sheet + '|' + g.addr) + '">' + esc(g.ref) + '</a> ' + esc(g.title) + '</li>';
+    }).join('') + '</ul>' + (urgent.length > 6 ? '<a class="small-link" href="#checks">and ' + (urgent.length - 6) + ' more \u2192</a>' : '');
+    return html + '</div></div></section>';
   }
   function heatMap() {
     var counts = {};
@@ -775,7 +805,7 @@
     return html + '</div></section>';
   }
 
-  // ---- Register (15) and Analysis (21)
+  // ---- Register (15)
   function renderRegister(def) {
     var cols = SC.colRange('A', 'T');
     var badgeCols = { G: 1, M: 1, O: 1, P: 1, Q: 1, T: 1 };
@@ -791,23 +821,6 @@
     });
     return html + '</tbody></table></div></div>';
   }
-  function renderAnalysis(def) {
-    var labels = { B: 'P&S ID', C: 'Business Unit', D: 'Division / Site', E: 'Product / Service', F: 'Corporate MBCO (if provided)', G: 'Corporate MTPD (if provided)',
-      I: book.get(S.ANA, 'I1') || 'BIA MTPD', J: book.get(S.ANA, 'J1') || 'Dependency RTO', K: book.get(S.ANA, 'K1') || 'Dependency RPO' };
-    var cols = ['B', 'C', 'D', 'E', 'F', 'G', 'I', 'J', 'K'];
-    var html = pageHeader(def, '<p class="note">Read-only. Columns J and K reproduce the workbook formulas, which read the first dependency row of each P&amp;S in 08. Dependency Register (SPOF and Owner columns).</p>');
-    html += '<div class="card flush"><div class="table-wrap tall"><table class="sheet-table"><thead><tr><th class="num">Sl #</th>';
-    cols.forEach(function (c) { html += '<th style="min-width:120px">' + esc(labels[c]) + '</th>'; });
-    html += '</tr></thead><tbody>';
-    if (!calc.analysis.length) html += '<tr><td colspan="10" class="muted">No in-scope products / services yet.</td></tr>';
-    calc.analysis.forEach(function (row, i) {
-      html += '<tr><td class="num">' + (i + 1) + '</td>';
-      cols.forEach(function (c) { html += '<td class="auto">' + esc(fmt(row[c])) + '</td>'; });
-      html += '</tr>';
-    });
-    return html + '</tbody></table></div></div>';
-  }
-
   // ------------------------------------------------------------------ live refresh
   function refreshCalc() {
     var def = SC.byId(current);
@@ -845,7 +858,7 @@
           if (!el) return;
           var msg = validate(def, c, r), lvl = msg ? 'red' : '';
           var iss = issueAt[def.sheet + '|' + c.c + r];
-          if (!msg && iss) { msg = iss.what; lvl = iss.level; }
+          if (!msg && iss) { msg = iss.title + (iss.fix ? ' - ' + iss.fix : ''); lvl = iss.level; }
           el.classList.toggle('invalid', lvl === 'red');
           el.classList.toggle('attention', lvl === 'amber');
           el.title = msg;
@@ -865,7 +878,7 @@
       document.querySelectorAll('.bia-block [data-k]').forEach(function (el) {
         var k = el.getAttribute('data-k'), iss = issueAt[k];
         var s = el.type === 'date' ? EN.serial(el.value) : null;
-        var msg = s !== null && s > today() ? 'Assessment date cannot be in the future' : (iss ? iss.what : '');
+        var msg = s !== null && s > today() ? 'Assessment date cannot be in the future' : (iss ? iss.title : '');
         el.classList.toggle('invalid', !!msg);
         el.title = msg;
       });
@@ -885,6 +898,15 @@
     var el = e.target;
     if (el.hasAttribute && el.hasAttribute('data-capa-all')) {
       document.querySelectorAll('[data-capa-pick]').forEach(function (cb) { cb.checked = el.checked; });
+      return;
+    }
+    if (el.hasAttribute && el.hasAttribute('data-gap-q')) {
+      if (e.type !== 'input') return;
+      gapFilter().q = el.value;
+      var pos = el.selectionStart;
+      renderPage();
+      var box = document.querySelector('[data-gap-q]');
+      if (box) { box.focus(); box.setSelectionRange(pos, pos); }
       return;
     }
     var k = el.getAttribute && el.getAttribute('data-k');
@@ -946,8 +968,23 @@
       document.getElementById('erm-criteria').innerHTML = ermCriteria(state.ui.ermCat);
       return;
     }
+    if (t.hasAttribute('data-gap-sev') || t.hasAttribute('data-gap-area')) {
+      var gf = gapFilter(), key = t.hasAttribute('data-gap-sev') ? 'sev' : 'area', want = t.getAttribute('data-gap-' + key);
+      gf[key] = gf[key] === want ? '' : want;
+      save();
+      renderPage();
+      return;
+    }
+    if (t.hasAttribute('data-dash-area')) { state.ui.gaps = { sev: '', area: t.getAttribute('data-dash-area'), q: '' }; save(); return; }
+    if (t.hasAttribute('data-gap-clear')) { state.ui.gaps = { sev: '', area: '', q: '' }; save(); renderPage(); return; }
+    if (t.hasAttribute('data-gap-capa')) {
+      var g = issues[+t.getAttribute('data-gap-capa')];
+      if (g && g.capa) addCapas([g.capa]);
+      return;
+    }
     if (t.hasAttribute('data-capa-add')) {
-      var list = CK.newFindings(val, todayIso());
+      var list = suggestedCapas();
+      if (t.getAttribute('data-capa-add') === 'urgent') list = list.filter(function (f) { return f.severity === 'Critical' || f.severity === 'High'; });
       if (t.getAttribute('data-capa-add') === 'selected') {
         var picked = {};
         document.querySelectorAll('[data-capa-pick]').forEach(function (cb) { if (cb.checked) picked[cb.getAttribute('data-capa-pick')] = 1; });
@@ -1167,6 +1204,10 @@
           toast('Import failed: ' + err.message, 'err');
         }
       });
+    },
+    gapcsv: function () {
+      var bu = fileSafe(book.get(S.BUP, 'B7') || book.get(S.BUP, 'B6'));
+      download(gapCsv(), 'Almarai_BCM_Gap_Report' + (bu ? '_' + bu : '') + '_' + stamp() + '.csv');
     },
     backup: function () {
       download(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }), 'BCM_Toolkit_backup_' + stamp() + '.json');

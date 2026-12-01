@@ -69,19 +69,17 @@
    *   bia       - 40 seven-row BIA blocks
    *   grid      - free grid of inputs (Risk Assumption Map, application lists)
    *   pdca, isomap, docs - tables with fixed rows and some inputs
-   *   view      - fully calculated (Dashboard, Risk Register, Analysis)
-   *   reference - read-only reference page (Instructions)
+   *   view      - fully calculated (Dashboard, Risk Register)
+   *   checks    - Gap Analysis (website page)
    * hidden: true - a sheet hidden in the workbook: its inputs are still imported and exported,
    *   but it has no page on the website
    *   erm       - ERM risk assessment guidance (read-only, from 20. ERM RA Guidance)
    */
   var sheets = [
-    { id: 'guide', sheet: S.INS, nav: '01', title: 'Instructions', group: 'Hidden sheets in the workbook', hidden: true, kind: 'reference',
-      iso: 'How the toolkit works - governance, colours & flow' },
     { id: 'dash', sheet: S.DASH, nav: '02', title: 'Dashboard', group: 'Governance', hiddenInWorkbook: true, kind: 'view',
       iso: 'ISO 22301: 9.1 Monitoring, measurement, analysis and evaluation' },
-    { id: 'checks', sheet: 'Checks', nav: 'QA', title: 'Checks & Gaps', group: 'Governance', kind: 'checks',
-      iso: 'Critical entries left empty, requirement flags not captured, and findings to raise as CAPA' },
+    { id: 'checks', sheet: 'Gap Analysis', nav: 'GA', title: 'Gap Analysis', group: 'Governance', kind: 'checks',
+      iso: 'Automatic gap analysis: completeness, consistency, coverage, timeliness and corrective action | ISO 22301: 9.1, 10.1' },
     {
       id: 'bup', sheet: S.BUP, nav: '03', title: 'Business Unit Profile', group: 'Plan - Context & Scope',
       iso: 'ISO 22301 Clause 4 - Context of the organisation', kind: 'form',
@@ -411,9 +409,7 @@
       ]
     },
     { id: 'erm', sheet: S.ERM, nav: '20', title: 'ERM RA Guidance', group: 'Reference', kind: 'erm',
-      iso: 'ISO 22301: 8.2.3 Risk criteria - Almarai ERM framework: appetite, likelihood, impact, heat map and treatment' },
-    { id: 'ana', sheet: S.ANA, nav: '21', title: 'Analysis', group: 'Hidden sheets in the workbook', hidden: true, kind: 'view',
-      iso: 'In-scope products & services with corporate vs BIA recovery targets' }
+      iso: 'ISO 22301: 8.2.3 Risk criteria - Almarai ERM framework: appetite, likelihood, impact, heat map and treatment' }
   ];
 
   // PDCA manual override and next action are inputs.
