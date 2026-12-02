@@ -14,11 +14,14 @@ Structure:
                          blank). Source Completion moves from X to T
   09. Risk Assumption Map the official Almarai v0.2 defaults (35 assumptions) replace the
                          business-unit list the blank was made from
+  04. P&S M / 07. BIA AD duration to hours also accepts a plain number of hours and the
+                         short units h, hr, hrs, d, wk, wks (was only "12 hours" / "2 days")
 Package clean-up:
   sensitivity-label / SharePoint metadata (customXml, docMetadata, custom properties),
   add-in task pane (webextensions), printer settings, cached sheet list in app.xml,
   and defined names nothing refers to
 """
+import html
 import re
 import sys
 import zipfile
@@ -27,7 +30,7 @@ from pathlib import Path
 from lxml import etree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fix_template import NS, NS_PR, NS_R, Q, Sheet, col_name, col_num, set_formula, set_text, split  # noqa: E402
+from fix_template import NS, NS_PR, NS_R, Q, Sheet, col_name, col_num, set_formula, set_text, split, sub_formulas  # noqa: E402
 
 NS_CT = "http://schemas.openxmlformats.org/package/2006/content-types"
 DOC = "00. Document Control"
@@ -48,6 +51,22 @@ OFFICIAL_MAP = [
     ["Workforce evacuation", "Backup or recovery failure", "Regulatory records unavailable", "Outsourced service failure",
      "Maintenance or spare-parts shortage", "Material stock-out", "Customer channel or demand disruption"],
 ]
+
+def lenient_duration(m):
+    """Excel duration formula: accept a number (hours), extra spaces and short units."""
+    f = m.group(0)
+    cell = re.match(r'IF\(ISBLANK\((\w+)\),"",_xlfn\.LET\(', f)
+    assert cell and f.rstrip().endswith("))"), f[:60]
+    x = cell.group(1)
+    f = f.replace('IF(ISBLANK(%s),"",_xlfn.LET(' % x, 'IF(ISBLANK(%s),"",IF(ISNUMBER(%s),%s,_xlfn.LET(' % (x, x, x), 1) + ")"
+    for a, b in (('TEXTBEFORE(%s," ")' % x, 'TEXTBEFORE(TRIM(%s)," ")' % x), ('TEXTAFTER(%s," ")' % x, 'TEXTAFTER(TRIM(%s)," ")' % x),
+                 ('"hours",_xlpm.Num,', '"hours",_xlpm.Num,"h",_xlpm.Num,"hr",_xlpm.Num,"hrs",_xlpm.Num,'),
+                 ('"days",_xlpm.Num*24,', '"days",_xlpm.Num*24,"d",_xlpm.Num*24,'),
+                 ('"weeks",_xlpm.Num*24*7,', '"weeks",_xlpm.Num*24*7,"wk",_xlpm.Num*24*7,"wks",_xlpm.Num*24*7,')):
+        assert f.count(a) == 1, (a, f[:80])
+        f = f.replace(a, b)
+    return f
+
 
 # Evidence texts in 17. PDCA / 19. ISO Map that named 00. Document Control.
 TEXTS = {
@@ -212,6 +231,23 @@ def main(src, dst):
     for name, p in path.items():
         if name != DOC and p in files:
             assert ("'%s'!" % DOC).encode() not in files[p], name
+
+    # Durations: plain hours and short units in Excel too ------------------------------------
+    whole = r"(?s)^IF\(ISBLANK\(\w+\),\"\",_xlfn\.LET\(.*TEXTBEFORE.*$"
+    for name, col, n in (("04. Products & Services", "M", 45), ("07. BIA", "AD", 40)):
+        sh = Sheet(etree.fromstring(files[path[name]]))
+        sub_formulas(sh, col, whole, lenient_duration, expect_min=n)
+        files[path[name]] = etree.tostring(sh.doc, xml_declaration=True, encoding="UTF-8", standalone=True)
+    for name in [n for n in files if n.startswith("xl/tables/")]:
+        t = files[name].decode("utf-8")
+        if 'displayName="ScopeProductsServices"' not in t:
+            continue
+        m = re.search(r'(name="Corporate MTPD \(hours\)"[^>]*>\s*<calculatedColumnFormula[^>]*>)(.*?)(</calculatedColumnFormula>)', t, re.S)
+        assert m, "Corporate MTPD (hours) column formula"
+        body = html.unescape(m.group(2)).replace("\r\n", "\n")
+        new = re.sub(whole, lenient_duration, body)
+        assert new != body
+        files[name] = (t[:m.start(2)] + html.escape(new, quote=False) + t[m.end(2):]).encode("utf-8")
 
     # 09. Risk Assumption Map: official defaults, not the business unit's own list --------
     rmap = Sheet(etree.fromstring(files[path["09. Risk Assumption Map"]]))

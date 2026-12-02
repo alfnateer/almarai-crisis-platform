@@ -153,7 +153,7 @@
       }
       if (v(S.BIA, 'AC' + t) !== '') {
         check('bia', 'High', typeof rto === 'number', { rule: 'bia.rto_format', page: 'bia', sheet: S.BIA, addr: 'AC' + t, ref: ref,
-          title: 'RTO "' + v(S.BIA, 'AC' + t) + '" is not a duration', fix: 'Write the RTO as "<number> <unit>", e.g. 12 hours or 2 days.' });
+          title: 'RTO "' + v(S.BIA, 'AC' + t) + '" is not a duration', fix: 'Enter the RTO as a duration, e.g. 12, 12 hours, 2 days or 1 week.' });
       }
       if (typeof rto === 'number' && typeof mtpd === 'number') {
         check('bia', 'High', rto < mtpd, { rule: 'bia.rto_mtpd', page: 'bia', sheet: S.BIA, addr: 'AC' + t, ref: ref,

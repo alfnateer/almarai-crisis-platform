@@ -52,17 +52,41 @@
     var d = new Date(s * 864e5);
     return isoFromSerial(Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate()) / 864e5);
   }
-  // "3 days" -> 72 (Excel LET/TEXTBEFORE/SWITCH duration parser).
+  // Durations: "12", "12h", "12 hrs", "12 hours", "1.5 days", "2d", "1 week", "1 month",
+  // "30 min", also in Arabic ("12 ساعة", "٣ أيام"). A plain number means hours.
+  var DUR_UNITS = [
+    [/^(m|min|mins|minute|minutes|دقيقة|دقائق)$/, 1 / 60, 'minute'],
+    [/^(|h|hr|hrs|hour|hours|ساعة|ساعات|س)$/, 1, 'hour'],
+    [/^(d|day|days|يوم|ايام|أيام)$/, 24, 'day'],
+    [/^(w|wk|wks|week|weeks|اسبوع|أسبوع|اسابيع|أسابيع)$/, 168, 'week'],
+    [/^(mo|mon|mth|month|months|شهر|اشهر|أشهر|شهور)$/, 24 * 365.25 / 12, 'month']
+  ];
+  function parseDurationParts(v) {
+    if (typeof v === 'number') return isFinite(v) && v >= 0 ? { n: v, unit: DUR_UNITS[1] } : null;
+    var s = String(v).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/٫/g, '.').trim().toLowerCase();
+    var m = /^(\d+(?:[.,]\d+)?)\s*([^\d\s.]*)\.?$/.exec(s);
+    if (!m) return null;
+    var n = Number(m[1].replace(',', '.'));
+    for (var i = 0; i < DUR_UNITS.length; i++) if (DUR_UNITS[i][0].test(m[2])) return { n: n, unit: DUR_UNITS[i] };
+    return null;
+  }
+  // Hours, or null when the text is not a duration.
+  function parseDuration(v) {
+    var p = parseDurationParts(v);
+    return p ? Math.round(p.n * p.unit[1] * 1e6) / 1e6 : null;
+  }
+  // The form Excel's duration formulas read: "<number> hour(s) / day(s) / week(s) / month(s)".
+  function canonicalDuration(v) {
+    var p = parseDurationParts(v);
+    if (!p) return null;
+    if (p.unit[2] === 'minute') return parseDuration(v) + ' hours';
+    return p.n + ' ' + p.unit[2] + (p.n === 1 ? '' : 's');
+  }
   function durationHours(v) {
     if (blank(v)) return '';
-    var s = String(v);
-    var i = s.indexOf(' ');
-    if (i < 0) return '#VALUE!';
-    var n = Number(s.slice(0, i));
-    if (s.slice(0, i).trim() === '' || isNaN(n)) return '#VALUE!';
-    var unit = s.slice(i + 1).toLowerCase();
-    var f = { hour: 1, hours: 1, day: 24, days: 24, week: 168, weeks: 168, month: 24 * 365.25 / 12, months: 24 * 365.25 / 12 }[unit];
-    return f === undefined ? '' : n * f;
+    var h = parseDuration(v);
+    return h === null ? '#VALUE!' : h;
   }
   function uniq(arr) {
     var seen = {}, out = [];
@@ -548,7 +572,7 @@
 
   var ENGINE = {
     compute: compute, serial: serial, isoFromSerial: isoFromSerial, todaySerial: todaySerial,
-    edate: edate, durationHours: durationHours, depKey: depKey
+    edate: edate, durationHours: durationHours, parseDuration: parseDuration, canonicalDuration: canonicalDuration, depKey: depKey
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = ENGINE;
   else root.BCM_ENGINE = ENGINE;

@@ -51,6 +51,19 @@
     ENG: '99. Engine'
   };
 
+  // Duration fields: 'text' cells keep "<number> <unit>" (Excel converts them to hours);
+  // 'hours' cells hold a number of hours. Any form ("12", "12h", "2 days", "1 week") is
+  // accepted on the website and stored in this form.
+  var DURATIONS = {
+    '04. Products & Services': { L: 'text' },
+    '07. BIA': { AC: 'text', AE: 'hours' },
+    '13. IT DR Register': { G: 'hours', H: 'hours', I: 'hours', J: 'hours' }
+  };
+  function durationMode(sheet, addr) {
+    var cols = DURATIONS[sheet];
+    return cols ? cols[String(addr).replace(/\d+$/, '')] || null : null;
+  }
+
   // BIA layout: 40 blocks of 7 rows starting at row 6.
   var BIA = {
     firstRow: 6, blockRows: 7, blocks: 40,
@@ -127,7 +140,7 @@
         { c: 'I', label: 'In Scope (Y/N)', type: 'select', options: 'lstYN', w: 90 },
         { c: 'J', label: 'Corporate BIA Critical', type: 'select', options: 'lstCorpCrit', w: 120, group: 'Corporate BIA' },
         { c: 'K', label: 'Corporate MBCO (if provided)', type: 'textarea', w: 180, group: 'Corporate BIA' },
-        { c: 'L', label: 'Corporate MTPD (if provided)', w: 120, group: 'Corporate BIA', placeholder: 'e.g. 3 days', duration: true },
+        { c: 'L', label: 'Corporate MTPD (if provided)', w: 120, group: 'Corporate BIA', placeholder: 'e.g. 72, 3 days', dur: 'text' },
         { c: 'M', label: 'Corporate MTPD (hours)', auto: true, w: 90, group: 'Corporate BIA' },
         { c: 'N', label: 'BIA Order', auto: true, w: 70 },
         { c: 'O', label: 'BU BIA MTPD', auto: true, w: 80 }
@@ -281,10 +294,10 @@
         { c: 'D', label: 'Dependency area', type: 'select', options: 'drArea', w: 140 },
         { c: 'E', label: 'Dependent System / Application', type: 'select', options: 'drSystem', free: true, w: 170 },
         { c: 'F', label: 'Business P&S supported', w: 160 },
-        { c: 'G', label: 'Required RTO in hours', type: 'number', w: 90 },
-        { c: 'H', label: 'Required RPO in hours', type: 'number', w: 90 },
-        { c: 'I', label: 'DR RTO capable (hrs)', type: 'number', w: 90 },
-        { c: 'J', label: 'DR RPO capable (hrs)', type: 'number', w: 90 },
+        { c: 'G', label: 'Required RTO in hours', numeric: true, dur: 'hours', placeholder: 'e.g. 4', w: 90 },
+        { c: 'H', label: 'Required RPO in hours', numeric: true, dur: 'hours', placeholder: 'e.g. 1', w: 90 },
+        { c: 'I', label: 'DR RTO capable (hrs)', numeric: true, dur: 'hours', placeholder: 'e.g. 4', w: 90 },
+        { c: 'J', label: 'DR RPO capable (hrs)', numeric: true, dur: 'hours', placeholder: 'e.g. 1', w: 90 },
         { c: 'K', label: 'DR Strategy', type: 'select', options: 'lstDRStrategy', w: 150 },
         { c: 'L', label: 'DR Site / Location', w: 130 },
         { c: 'M', label: 'Last DR Test', type: 'date', w: 130, notFuture: true },
@@ -489,7 +502,7 @@
 
   var SCHEMA = {
     S: S, BIA: BIA, sheets: sheets, PDCA_OVERRIDE: PDCA_OVERRIDE,
-    inputCells: inputCells, isoSectionRows: isoSectionRows,
+    inputCells: inputCells, durationMode: durationMode, isoSectionRows: isoSectionRows,
     colToNum: colToNum, numToCol: numToCol, colRange: colRange,
     byId: function (id) { return sheets.filter(function (s) { return s.id === id; })[0]; }
   };

@@ -72,6 +72,16 @@
       return st && st[addr] !== undefined ? st[addr] : '';
     }
   };
+  // Duration fields accept any form ("12", "12h", "2 days"); stored as Excel reads them.
+  var DUR_HINT = 'Enter a duration, e.g. 12, 12 hours, 2 days, 1 week';
+  function normDuration(sheet, addr, raw) {
+    var mode = SC.durationMode(sheet, addr);
+    if (!mode) return null;
+    if (raw === '' || raw === null || raw === undefined || String(raw).trim() === '') return { value: '' };
+    if (mode === 'hours') { var h = EN.parseDuration(raw); return h === null ? { error: 'duration' } : { value: h }; }
+    var c = EN.canonicalDuration(raw);
+    return c === null ? { error: 'duration' } : { value: c };
+  }
   function setValue(sheet, addr, v) {
     var spec = SPEC[sheet + '!' + addr];
     if (!spec) return;
@@ -270,7 +280,7 @@
     if (col.required && hasId && String(v).trim() === '') return 'Required once the row has an ID';
     if (col.requiredIf && book.get(sheet, col.requiredIf + row) !== '' && String(v).trim() === '') return 'Required';
     if (col.positiveIf && book.get(sheet, col.positiveIf + row) !== '' && !(typeof v === 'number' && v > 0)) return 'Enter a number greater than 0';
-    if (col.duration && v !== '' && typeof val(sheet, 'M' + row) !== 'number') return 'Use "<number> <unit>", e.g. 6 hours, 3 days, 2 weeks, 1 month';
+    if (SC.durationMode(sheet, addr) && String(v).trim() !== '' && EN.parseDuration(v) === null) return DUR_HINT;
     var s = EN.serial(v);
     if (col.notFuture && s !== null && s > today()) return 'Date cannot be in the future';
     if (col.notBefore && s !== null) {
@@ -658,9 +668,9 @@
         af('MBCO - BU', inputHtml(S.BIA, 'Y' + t, { type: 'textarea' }, t)) +
         af('Rationale / Supporting Reasons', inputHtml(S.BIA, 'Z' + t, { type: 'textarea' }, t)) +
         af('CEO MTPD (hrs, auto)', ab('AB' + t)) +
-        af('RTO', inputHtml(S.BIA, 'AC' + t, { placeholder: 'e.g. 2 days' }, t) + '<small data-rto-warn="' + t + '"></small>') +
+        af('RTO', inputHtml(S.BIA, 'AC' + t, { placeholder: 'e.g. 12, 12 hours, 2 days' }, t) + '<small data-rto-warn="' + t + '"></small>') +
         af('RTO in hours (auto)', ab('AD' + t)) +
-        af('RPO in hours (fill if Data/ICT = Yes)', inputHtml(S.BIA, 'AE' + t, { type: 'number' }, t)) +
+        af('RPO in hours (fill if Data/ICT = Yes)', inputHtml(S.BIA, 'AE' + t, { placeholder: 'e.g. 4, 4 hours, 1 day' }, t)) +
         af('Assessment Date', inputHtml(S.BIA, 'AF' + t, { type: 'date' }, t)) +
         af('Valid Until (auto +12 mo)', ab('AG' + t)) +
         af('Risk IDs (auto)', ab('AH' + t)) +
@@ -870,7 +880,7 @@
         var t = +el.getAttribute('data-rto-warn');
         var rto = val(S.BIA, 'AD' + t), mtpd = val(S.BIA, 'AA' + t);
         var msg = '';
-        if (rto === '#VALUE!') msg = 'Use "<number> <unit>", e.g. 12 hours or 2 days';
+        if (rto === '#VALUE!') msg = DUR_HINT;
         else if (typeof rto === 'number' && typeof mtpd === 'number' && rto >= mtpd) msg = 'RTO should be shorter than MTPD (' + mtpd + ' hrs) - keep a buffer';
         el.textContent = msg;
         el.className = msg ? 'warn-text' : '';
@@ -878,7 +888,8 @@
       document.querySelectorAll('.bia-block [data-k]').forEach(function (el) {
         var k = el.getAttribute('data-k'), iss = issueAt[k];
         var s = el.type === 'date' ? EN.serial(el.value) : null;
-        var msg = s !== null && s > today() ? 'Assessment date cannot be in the future' : (iss ? iss.title : '');
+        var kp = k.split('|'), badDur = SC.durationMode(kp[0], kp[1]) && el.value.trim() !== '' && EN.parseDuration(el.value) === null;
+        var msg = badDur ? DUR_HINT : (s !== null && s > today() ? 'Assessment date cannot be in the future' : (iss ? iss.title : ''));
         el.classList.toggle('invalid', !!msg);
         el.title = msg;
       });
@@ -912,6 +923,8 @@
     var k = el.getAttribute && el.getAttribute('data-k');
     if (!k) return;
     var p = k.split('|');
+    var dur = e.type === 'change' ? normDuration(p[0], p[1], el.value) : null;
+    if (dur && !dur.error) { el.value = fmt(dur.value); setValue(p[0], p[1], dur.value); refreshValidation(); return; }
     setValue(p[0], p[1], el.value);
     autosize(el);
     if (el.classList.contains('score-in')) {
@@ -1053,6 +1066,8 @@
   function normalizeFor(el, raw) {
     var v = raw.trim();
     if (v === '') return { value: '' };
+    var dk = el.getAttribute('data-k').split('|'), dur = normDuration(dk[0], dk[1], v);
+    if (dur) return dur.error ? { error: 'duration' } : { value: dur.value };
     if (el.type === 'date') { var d = parseDate(v); return d ? { value: d } : { error: 'date' }; }
     if (el.type === 'number') {
       var n = Number(v.replace(/,/g, ''));
@@ -1140,7 +1155,7 @@
     var msg = 'Pasted ' + n.done + ' cell' + (n.done === 1 ? '' : 's');
     var notes = [];
     if (n.skipped) notes.push(n.skipped + ' on automatic/label columns skipped');
-    if (n.bad) notes.push(n.bad + ' not a valid date/number');
+    if (n.bad) notes.push(n.bad + ' not a valid date, number or duration');
     if (n.offList) notes.push(n.offList + ' not in the dropdown list (kept, marked "not in list")');
     if (n.overflow) notes.push(n.overflow + ' ' + overflowText);
     toast(msg + (notes.length ? ' - ' + notes.join('; ') : ''), n.bad || n.overflow ? 'err' : 'ok');
@@ -1190,6 +1205,13 @@
           if (!known) throw new Error('No toolkit sheets found in this file.');
           if (!confirm('Replace the data in this browser with ' + n + ' values from "' + file.name + '"?' +
             (res.missingSheets.length ? '\n\nSheets not found in the file (left empty): ' + res.missingSheets.join(', ') : ''))) return;
+          // Durations typed in Excel as "12", "12h" or "2d" are stored in the form Excel reads.
+          Object.keys(res.values).forEach(function (sh) {
+            Object.keys(res.values[sh]).forEach(function (a) {
+              var d = normDuration(sh, a, res.values[sh][a]);
+              if (d && !d.error) res.values[sh][a] = d.value;
+            });
+          });
           state = freshState();
           // Defaults (risk assumption map, engine lists) stay for sheets the file lacks.
           Object.keys(res.values).forEach(function (sh) { state.values[sh] = res.values[sh]; });

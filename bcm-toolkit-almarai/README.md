@@ -59,6 +59,19 @@ target cell on a page and press Ctrl+V. Values fill across columns and down rows
 added as needed), dropdown values are matched case-insensitively, dates such as
 `15/01/2026`, `15-Jan-26` or `2026-01-15` are recognised, and automatic/label columns are skipped.
 
+**Durations:** RTO, RPO, the IT DR required / capable RTO and RPO, and the corporate MTPD
+accept any common form:
+
+* a plain number of hours: `12`
+* hours with any unit spelling: `12h`, `12 hrs`, `12 hours`
+* other units: `1.5 days`, `2d`, `1 week`, `1 month`, `30 min`
+* Arabic words and digits: `٣ أيام`
+
+When you leave the field, the entry is stored in the form the workbook reads: "12 hours" /
+"2 days" text for RTO and MTPD, a number of hours for RPO and the IT DR fields. Paste and
+import are normalised the same way, and the workbook's own RTO / MTPD formulas also accept
+plain hours and short units.
+
 **Gap Analysis:** an automatic gap analysis runs on every change (`js/checks.js`). Its rule
 catalogue covers seven areas: Context & Scope, Business Impact Analysis, Dependencies & Risk,
 Strategies & Requirements, IT Disaster Recovery, Response & Exercising, and Corrective Action.
